@@ -15,6 +15,7 @@ const BLOCKED_FILES = new Set([
   '/package-lock.json',
   '/metadata.json',
   '/_headers',
+  '/_redirects',
 ]);
 
 app.use((req, res, next) => {
@@ -30,7 +31,15 @@ app.use(
     index: 'index.html',
     setHeaders(res, filePath) {
       const rel = path.relative(__dirname, filePath).replaceAll(path.sep, '/');
-      if (
+      if (rel === 'index.html') {
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      } else if (rel === 'robots.txt') {
+        res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+      } else if (rel === 'sitemap.xml') {
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+      } else if (
         rel.startsWith('assets/') ||
         rel.startsWith('public/assets/') ||
         rel.startsWith('fonts/') ||
@@ -42,6 +51,8 @@ app.use(
       } else if (rel.startsWith('js/dist/') || rel.startsWith('css/')) {
         res.setHeader('Cache-Control', 'public, max-age=604800');
       }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'same-origin');
     },
   })
 );

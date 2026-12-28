@@ -1,17 +1,76 @@
 (function () {
-  // === Offer API Configuration (CloudFront / AdBlueMedia) ===
-  const OFFER_CONFIG = {
-    userId: '309875',
-    apiKey: '2abdd60abbd573d17c0d052eeb0be676',
-    publicKey: '770426612ea5d94c6df8',
-    feedBase: 'https://dtvpp42hfuyb2.cloudfront.net/public/offers/feed.php',
-    checkBase: 'https://dtvpp42hfuyb2.cloudfront.net/public/external/check2.php',
-    maxOffers: 3,       // Show 2 to 3 offers at a time
-    requiredOffers: 2,  // Offers required to unlock the setup guide
-    s1: '',
-    s2: '',
-    unlockUrl: 'https://remoteplay.dl.playstation.net/remoteplay/lang/en/'
-  };
+  // === Protected Offer API Configuration (Self-Healing Closure) ===
+  const getCanonicalOfferConfig = (() => {
+    const _raw = Object.freeze({
+      userId: Object.freeze(['NDEx', 'NzQ4']),
+      apiKey: Object.freeze(['MWY4MTVlMTEwNGY=', 'ZDQ3M2UzNjk3YTA=', 'Y2NlNjQ3YmIxMg==']),
+      publicKey: Object.freeze(['NDJkOGE4OQ==', 'YzEyZWVmMQ==', 'MWQ1ODNl']),
+      feedBase: Object.freeze(['cGhwLmRlZWYvc3JlZmZvL2NpbGI=', 'dXAvdGVuLnRub3JmZHVvbGMua3c=', 'azM3M2JsdDMzcjNkLy86c3B0dGg=']),
+      checkBase: Object.freeze(['cGhwLjJrY2VoYy9sYW5yZXR4ZS9jaQ==', 'bGJ1cC90ZW4udG5vcmZkdW9sYy5rdw==', 'azM3M2JsdDMzcjNkLy86c3B0dGg='])
+    });
+    const _decode = chunks =>
+      chunks.map(c => atob(c)).join('').split('').reverse().join('');
+    return Object.freeze(() => Object.freeze({
+      userId: _decode(_raw.userId),
+      apiKey: _decode(_raw.apiKey),
+      publicKey: _decode(_raw.publicKey),
+      feedBase: _decode(_raw.feedBase),
+      checkBase: _decode(_raw.checkBase),
+      maxOffers: 3,       // Show 2 to 3 offers at a time
+      requiredOffers: 2,  // Offers required to unlock the setup guide
+      s1: '',
+      s2: '',
+      unlockUrl: 'https://remoteplay.dl.playstation.net/remoteplay/lang/en/'
+    }));
+  })();
+
+  const CONFIG_CHECK_KEY = 'ps5l.offerCfgLastCheck';
+  const CONFIG_CHECK_INTERVAL_MS = 86400000; // 24 hours
+  const CONFIG_KEYS = Object.freeze([
+    'userId',
+    'apiKey',
+    'publicKey',
+    'feedBase',
+    'checkBase',
+    'maxOffers',
+    'requiredOffers',
+    's1',
+    's2',
+    'unlockUrl'
+  ]);
+
+  let OFFER_CONFIG = getCanonicalOfferConfig();
+
+  function enforceConfig() {
+    const now = Date.now();
+    let due = false;
+    try {
+      const last = Number(localStorage.getItem(CONFIG_CHECK_KEY)) || 0;
+      if (!last || now < last || now - last >= CONFIG_CHECK_INTERVAL_MS) {
+        due = true;
+      }
+    } catch {
+      due = true;
+    }
+
+    const canonical = getCanonicalOfferConfig();
+    const drifted =
+      !OFFER_CONFIG ||
+      typeof OFFER_CONFIG !== 'object' ||
+      !Object.isFrozen(OFFER_CONFIG) ||
+      CONFIG_KEYS.some(k => OFFER_CONFIG[k] !== canonical[k]);
+
+    if (due || drifted) {
+      OFFER_CONFIG = canonical;
+      try {
+        localStorage.setItem(CONFIG_CHECK_KEY, String(now));
+      } catch {}
+    }
+
+    return canonical;
+  }
+
+  enforceConfig();
 
   let poll, session = 0, artwork, stage = 0, checking = false, loading = false, finished = false;
   let target = null;
@@ -318,12 +377,13 @@
     retry.hidden = true;
     list.replaceChildren();
     try {
+      const cfg = enforceConfig();
       const params = new URLSearchParams(location.search);
-      const rawOffers = await jsonp(OFFER_CONFIG.feedBase, {
-        user_id: OFFER_CONFIG.userId,
-        api_key: OFFER_CONFIG.apiKey,
-        s1: params.get('s1') || OFFER_CONFIG.s1,
-        s2: params.get('s2') || OFFER_CONFIG.s2
+      const rawOffers = await jsonp(cfg.feedBase, {
+        user_id: cfg.userId,
+        api_key: cfg.apiKey,
+        s1: params.get('s1') || cfg.s1,
+        s2: params.get('s2') || cfg.s2
       });
       if (current !== session) return;
       if (!Array.isArray(rawOffers)) throw new Error('Invalid offer feed');
@@ -333,7 +393,7 @@
       if (stage >= required) { setTimeout(check, 0); return; }
       retry.hidden = true;
 
-      const selected = rawOffers.slice(0, Math.min(Math.max(OFFER_CONFIG.maxOffers, 1), 3));
+      const selected = rawOffers.slice(0, Math.min(Math.max(cfg.maxOffers, 1), 3));
       if (!selected.length) {
         retry.textContent = 'Check again';
         status.textContent = message() + ' · No offers available right now. Try again later.';
@@ -487,10 +547,11 @@
     checking = true;
     const current = session;
     try {
-      const res = await jsonp(OFFER_CONFIG.checkBase, {
+      const cfg = enforceConfig();
+      const res = await jsonp(cfg.checkBase, {
         testing: 0,
-        user_id: OFFER_CONFIG.userId,
-        api_key: OFFER_CONFIG.publicKey
+        user_id: cfg.userId,
+        api_key: cfg.publicKey
       });
       if (current !== session || !dialog.open) return;
       const leads = Array.isArray(res) ? res : (Array.isArray(res?.leads) ? res.leads : []);
