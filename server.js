@@ -15,7 +15,7 @@ const BLOCKED_FILES = new Set([
   '/package-lock.json',
   '/metadata.json',
   '/_headers',
-  '/_redirects',
+  '/wrangler.toml',
 ]);
 
 app.use((req, res, next) => {
